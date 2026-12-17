@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>DistriShop — Dashboard DDBMS 3-Shard</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; background: #f8fafc; color: #0f172a; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .card { background: #fff; padding: 16px; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    input, button { padding: 8px; margin: 4px 0; width: 100%; box-sizing: border-box; }
+    button { background: #2563eb; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>DistriShop — DDBMS 3-Shard Monitor</h1>
+  <div class="grid">
+    <div class="card">
+      <h3>Distribusi Shard &amp; Total Saldo</h3>
+      <button onclick="loadOverview()">Refresh Statistik</button>
+      <pre id="overview">Klik Refresh...</pre>
+    </div>
+    <div class="card">
+      <h3>Transfer Lintas Shard (2PC)</h3>
+      <input id="fromId" type="number" placeholder="Dari Customer ID (mis. 1)" />
+      <input id="toId" type="number" placeholder="Ke Customer ID (mis. 7)" />
+      <input id="amount" type="number" placeholder="Jumlah (mis. 250)" />
+      <button onclick="doTransfer()">Kirim Transfer 2PC</button>
+      <pre id="txResult">-</pre>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Katalog Produk (Replicated Read + Failover)</h3>
+    <button onclick="loadProducts()">Muat Produk</button>
+    <pre id="products">-</pre>
+  </div>
+
+  <script>
+    async function loadOverview() {
+      const [stats, bal] = await Promise.all([
+        fetch('/stats').then(r => r.json()),
+        fetch('/total-balance').then(r => r.json())
+      ]);
+      document.getElementById('overview').textContent = JSON.stringify({ stats, total_balance: bal }, null, 2);
+    }
+    async function doTransfer() {
+      const res = await fetch('/transfer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from: Number(document.getElementById('fromId').value),
+          to: Number(document.getElementById('toId').value),
+          amount: Number(document.getElementById('amount').value)
+        })
+      });
+      document.getElementById('txResult').textContent = JSON.stringify(await res.json(), null, 2);
+      loadOverview();
+    }
+    async function loadProducts() {
+      const res = await fetch('/products');
+      const shard = res.headers.get('X-Served-By-Shard');
+      document.getElementById('products').textContent = `Served by shard: ${shard}\n` + JSON.stringify(await res.json(), null, 2);
+    }
+    loadOverview();
+  </script>
+</body>
+</html>
